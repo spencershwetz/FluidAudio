@@ -86,6 +86,9 @@ public class DownloadUtils {
                 repo, modelNames: modelNames,
                 directory: directory, computeUnits: computeUnits, variant: variant)
         } catch {
+            if isNonRecoverableLoadFailure(error) {
+                throw error
+            }
             logger.warning("First load failed: \(error.localizedDescription)")
             logger.info("Deleting cache and re-downloading…")
             let repoPath = directory.appendingPathComponent(repo.folderName)
@@ -95,6 +98,24 @@ public class DownloadUtils {
                 repo, modelNames: modelNames,
                 directory: directory, computeUnits: computeUnits, variant: variant)
         }
+    }
+
+    private static func isNonRecoverableLoadFailure(_ error: Error) -> Bool {
+        if error is CancellationError {
+            return true
+        }
+
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+            return true
+        }
+
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError,
+           underlying.domain == NSURLErrorDomain && underlying.code == NSURLErrorCancelled {
+            return true
+        }
+
+        return false
     }
 
     public static func clearModelCache(forRepo repo: Repo, directory: URL) {
@@ -352,6 +373,10 @@ public class DownloadUtils {
             if FileManager.default.fileExists(atPath: destPath.path) {
                 try? FileManager.default.removeItem(at: destPath)
             }
+            try FileManager.default.createDirectory(
+                at: destPath.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
             try FileManager.default.moveItem(at: tempFileURL, to: destPath)
 
             if (index + 1) % 10 == 0 || index == filesToDownload.count - 1 {
