@@ -239,7 +239,7 @@ final class RandomAccessCollectionTests: XCTestCase {
 
     // MARK: - Performance Comparison Tests
 
-    func testPerformanceComparisonAcrossCollectionTypes() throws {
+    func testValidationAgreesAcrossCollectionTypes() throws {
         let config = DiarizerConfig(
             clusteringThreshold: 0.7,
             minActiveFramesCount: 10.0,
@@ -249,45 +249,23 @@ final class RandomAccessCollectionTests: XCTestCase {
 
         let sampleCount = 160000  // 10 seconds
 
-        // Test Array
         let array = [Float](repeating: 0.1, count: sampleCount)
-        let arrayStart = Date()
-        _ = diarizer.validateAudio(array)
-        let arrayTime = Date().timeIntervalSince(arrayStart)
+        let baseline = diarizer.validateAudio(array)
+        XCTAssertTrue(baseline.isValid)
+        XCTAssertEqual(baseline.durationSeconds, 10)
+        XCTAssertTrue(baseline.issues.isEmpty)
 
-        // Test ContiguousArray
-        let contiguous = ContiguousArray<Float>(repeating: 0.1, count: sampleCount)
-        let contiguousStart = Date()
-        _ = diarizer.validateAudio(contiguous)
-        let contiguousTime = Date().timeIntervalSince(contiguousStart)
-
-        // Test ArraySlice
-        let slice = array[0..<sampleCount]
-        let sliceStart = Date()
-        _ = diarizer.validateAudio(slice)
-        let sliceTime = Date().timeIntervalSince(sliceStart)
-
-        // Test Custom Collection
-        let custom = CustomAudioBuffer(array)
-        let customStart = Date()
-        _ = diarizer.validateAudio(custom)
-        let customTime = Date().timeIntervalSince(customStart)
-
-        // Test Lazy Collection
-        let lazy = array.lazy.map { $0 }
-        let lazyStart = Date()
-        _ = diarizer.validateAudio(lazy)
-        let lazyTime = Date().timeIntervalSince(lazyStart)
-
-        print("Performance Comparison:")
-        print("  Array:           \(arrayTime * 1000)ms")
-        print("  ContiguousArray: \(contiguousTime * 1000)ms")
-        print("  ArraySlice:      \(sliceTime * 1000)ms")
-        print("  CustomBuffer:    \(customTime * 1000)ms")
-        print("  LazyCollection:  \(lazyTime * 1000)ms")
-
-        // All should complete successfully
-        XCTAssertTrue(true)
+        let results = [
+            diarizer.validateAudio(ContiguousArray(array)),
+            diarizer.validateAudio(array[...]),
+            diarizer.validateAudio(CustomAudioBuffer(array)),
+            diarizer.validateAudio(array.lazy.map { $0 }),
+        ]
+        for result in results {
+            XCTAssertEqual(result.isValid, baseline.isValid)
+            XCTAssertEqual(result.durationSeconds, baseline.durationSeconds)
+            XCTAssertEqual(result.issues, baseline.issues)
+        }
     }
 
     // MARK: - Edge Cases

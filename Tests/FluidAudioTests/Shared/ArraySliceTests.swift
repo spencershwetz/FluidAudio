@@ -99,7 +99,7 @@ final class ArraySliceTests: XCTestCase {
         XCTAssertTrue(emptyResult.issues.contains("No audio data"))
     }
 
-    func testPerformanceWithArraySlice() async throws {
+    func testOffsetSliceAndItsCopyDetectNoSpeechInSilence() async throws {
         // Skip if models aren't available
         guard let models = try? await DiarizerModels.download() else {
             throw XCTSkip("Models not available for testing")
@@ -117,21 +117,12 @@ final class ArraySliceTests: XCTestCase {
         // Create a large audio buffer
         let fullAudio = [Float](repeating: 0.0, count: 480000)  // 30 seconds
 
-        // Test with full array
-        let arrayStart = Date()
-        _ = try await diarizer.performCompleteDiarization(fullAudio, sampleRate: 16000)
-        let arrayTime = Date().timeIntervalSince(arrayStart)
+        let slice = fullAudio[80000..<400000]
+        let copied = try await diarizer.performCompleteDiarization(Array(slice), sampleRate: 16000)
+        let offset = try await diarizer.performCompleteDiarization(slice, sampleRate: 16000)
 
-        // Test with ArraySlice (no copy needed)
-        let slice = fullAudio[80000..<400000]  // 20 seconds from middle
-        let sliceStart = Date()
-        _ = try await diarizer.performCompleteDiarization(slice, sampleRate: 16000)
-        let sliceTime = Date().timeIntervalSince(sliceStart)
-
-        print("Array processing time: \(arrayTime)s")
-        print("ArraySlice processing time: \(sliceTime)s")
-
-        // ArraySlice should be at least as fast (no extra copy overhead)
-        XCTAssertTrue(true)  // Just ensure test completes
+        XCTAssertTrue(copied.segments.isEmpty)
+        XCTAssertTrue(offset.segments.isEmpty)
+        XCTAssertEqual(offset.speakerDatabase?.count, 0)
     }
 }
